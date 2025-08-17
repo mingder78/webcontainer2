@@ -1,34 +1,54 @@
-Bun.serve({
-  port: 3000,
-  fetch() {
-    return new Response(`
-      <!DOCTYPE html>
-      <html>
-        <body>
-          <h1>WebContainer in Browser</h1>
-          <script type="module">
-            import { WebContainer } from 'https://cdn.jsdelivr.net/npm/@webcontainer/api/+esm';
+import { serve } from "bun";
 
-            const wc = await WebContainer.boot();
-            console.log('WebContainer ready:', wc);
-
-            const files = {
-              'index.js': {
-                file: { contents: "console.log('Hello from WebContainer!')" }
-              }
-            };
-
-            await wc.mount(files);
-            const proc = await wc.spawn('node', ['index.js']);
-            proc.output.pipeTo(new WritableStream({
-              write(data) {
-                console.log('OUTPUT:', data);
-              }
-            }));
-          </script>
-        </body>
-      </html>
-    `, { headers: { "Content-Type": "text/html" } });
-  }
+serve({
+  port: 8080,
+  fetch(req, server) {
+    if (server.upgrade(req)) {
+      return; // Handled by upgrade
+    }
+    return new Response("Upgrade required", { status: 426 });
+  },
+  websocket: {
+    open(ws) {
+      ws.send("Hello from Bun server!");
+    },
+    message(ws, message) {
+      ws.send(`Echo: ${message}`);
+    },
+    close(ws) {
+      console.log("WebSocket closed 😋");
+    },
+  },
 });
 
+const ws = new WebSocket("ws://localhost:8080");
+
+ws.onopen = () => {
+  console.log("Connected to server");
+  ws.send("Hello Server!");
+};
+
+ws.onmessage = (event) => {
+  console.log("Message from server", event.data);
+};
+
+ws.onclose = () => {
+  console.log("WebSocket connection closed");
+};
+
+ws.onerror = (event) => {
+  console.error("WebSocket error observed:", event);
+};
+
+// Function to send a message
+function sendMessage(message: string) {
+  if (ws.readyState === WebSocket.OPEN) {
+    ws.send(message);
+  } else {
+    console.error("WebSocket is not open. Ready state:", ws.readyState);
+  }
+}
+
+// Example usage
+setTimeout(() => sendMessage("Another message to the server"), 1000);
+setTimeout(() => ws.close(), 5000);
